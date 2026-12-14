@@ -17,10 +17,10 @@ docker-compose up -d sge_db
 DB_HOST=localhost python manage.py migrate
 DB_HOST=localhost python manage.py runserver
 
-# Lint (config in .flake8: E501 ignored; run from the project root so .venv is excluded)
-flake8 --extend-exclude .venv
+# Lint (config in .flake8: E501 ignored; run from the project root so venv is excluded)
+flake8 --extend-exclude venv
 
-# Tests (outflows/tests.py, inflows/tests.py and app/tests.py)
+# Tests (each domain app, authentication and app have tests.py; CI runs both commands)
 python manage.py test
 python manage.py test products.tests.SomeTestCase.test_method
 
@@ -41,6 +41,8 @@ Dependencies: `requirements.txt` (runtime) and `requirements_dev.txt` (flake8). 
 **Stock quantity is driven by signals.** `Product.quantity` is not editable in `ProductForm`; it changes only via `post_save` handlers in `inflows/signals.py` (adds) and `outflows/signals.py` (subtracts), registered in each app's `AppConfig.ready()`. They fire only on creation, which is why inflows and outflows have no update/delete views. Any new stock movement must go through these models to keep quantities consistent. Since Sprint 1 (see `docs/PRD.md`), outflows cannot exceed available stock: `outflows/models.validate_stock` raises a pt-BR `ValidationError`, enforced by `Outflow.clean()` (new records only), `OutflowForm.clean()` and the outflow serializer (API returns HTTP 400 with the same message); both the HTML create view and the API `perform_create` re-check stock inside `transaction.atomic()` with `select_for_update` on the product row. Tests live in `outflows/tests.py` and `inflows/tests.py` (SQLite ignores row locks; the Postgres behavior is exercised in prod/dev via docker).
 
 **Profiles (permissions).** `app/management/commands/seed_groups.py` (discovered because `app` is in `INSTALLED_APPS`) creates/resets two Django Groups idempotently: `Gestor` (every permission across the six domain apps) and `Operador` (`view` on all domain models + `inflows.add_inflow` + `outflows.add_outflow`, nothing else). HTML views check permissions through `LoginRequiredMixin` + `PermissionRequiredMixin` (403 for logged-in users without the perm). The API uses `app.permissions.ViewModelPermissions` (subclass of DRF `DjangoModelPermissions`) because stock DRF does not require `view_<model>` on GET; keep API and HTML permission checks aligned. Permission tests for both profiles, anonymous and users without a group live in `app/tests.py`.
+
+**Tests & CI (Sprint 3).** `brands/tests.py`, `categories/tests.py`, `suppliers/tests.py`, `products/tests.py`, `inflows/tests.py` and `outflows/tests.py` cover the API through real JWT tokens (401 without token, 403 without permission, CRUD per app; inflows/outflows have no update/delete routes), forms and list filters; `authentication/tests.py` covers token obtain/refresh and `app/tests.py` the seed_groups + profile permission matrix. Shared helpers live in `app/testing.py` (`create_user`, `obtain_tokens`, `jwt_client`). `.github/workflows/ci.yml` runs `flake8 --extend-exclude venv` and `python manage.py test` on Python 3.12 on every push/PR, with no `.env` (settings fall back to SQLite when `DB_HOST` is unset). README carries the CI badge.
 
 **AI insights (`app/agent.py`).** `agent_insights` (`/agent/insights/`, GET = cached, POST = refresh) builds a bounded JSON snapshot of products, inflows and — only if the user has `outflows.view_outflow` — sales, sends it to Claude with a JSON-schema structured output, and returns the result to the panel in `components/_agent_panel.html`. Results are cached per scope (`stock`/`sales`) for 30 min with a 60 s refresh cooldown using Django's default cache. Requires `ANTHROPIC_API_KEY`; failures are raised as `AgentError` with a pt-BR message and returned as HTTP 503.
 

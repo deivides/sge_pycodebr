@@ -7,6 +7,7 @@ from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
+from app.testing import create_user, jwt_client
 from brands.models import Brand
 from categories.models import Category
 from products.models import Product
@@ -188,3 +189,130 @@ class OutflowAPITests(TestCase):
         self.assertFalse(Outflow.objects.exists())
         self.product.refresh_from_db()
         self.assertEqual(self.product.quantity, 5)
+
+
+class OutflowJWTAPITests(TestCase):
+    """List/create/retrieve through a real JWT token (outflows have no update/delete routes)."""
+
+    def setUp(self):
+        self.product = make_product(quantity=10)
+        self.outflow = Outflow.objects.create(product=self.product, quantity=2)
+        self.product.refresh_from_db()  # 8 after the signal
+        create_user('operador', 'outflows.view_outflow', 'outflows.add_outflow')
+        self.client = jwt_client('operador')
+        self.list_url = reverse('outflow-create-list-api-view')
+        self.detail_url = reverse('outflow-detail-api-view', args=[self.outflow.pk])
+
+    def test_list(self):
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item['id'] for item in response.data], [self.outflow.pk])
+
+    def test_create_decreases_product_quantity(self):
+        response = self.client.post(self.list_url, {'product': self.product.pk, 'quantity': 3}, format='json')
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(Outflow.objects.count(), 2)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.quantity, 5)
+
+    def test_create_missing_required_fields_returns_400(self):
+        response = self.client.post(self.list_url, {'description': 'Incompleta'}, format='json')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('product', response.data)
+        self.assertIn('quantity', response.data)
+        self.assertEqual(Outflow.objects.count(), 1)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.quantity, 8)
+
+    def test_retrieve(self):
+        response = self.client.get(self.detail_url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['quantity'], 2)
+        self.assertEqual(response.data['product'], self.product.pk)
+
+
+class OutflowAPIAuthTests(TestCase):
+
+    def setUp(self):
+        self.product = make_product(quantity=10)
+        self.outflow = Outflow.objects.create(product=self.product, quantity=2)
+        self.list_url = reverse('outflow-create-list-api-view')
+        self.detail_url = reverse('outflow-detail-api-view', args=[self.outflow.pk])
+        self.payload = {'product': self.product.pk, 'quantity': 1}
+
+    def test_requests_without_token_return_401(self):
+        client = APIClient()
+        self.assertEqual(client.get(self.list_url).status_code, 401)
+        self.assertEqual(client.get(self.detail_url).status_code, 401)
+        self.assertEqual(client.post(self.list_url, self.payload, format='json').status_code, 401)
+
+    def test_user_without_view_permission_gets_403(self):
+        create_user('sem_perfil')
+        client = jwt_client('sem_perfil')
+
+        self.assertEqual(client.get(self.list_url).status_code, 403)
+        self.assertEqual(client.get(self.detail_url).status_code, 403)
+
+    def test_reader_cannot_create(self):
+        create_user('leitor', 'outflows.view_outflow')
+        client = jwt_client('leitor')
+
+        response = client.post(self.list_url, self.payload, format='json')
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(Outflow.objects.count(), 1)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.quantity, 8)
+
+
+class OutflowFormFieldTests(TestCase):
+
+    def setUp(self):
+        self.product = make_product(quantity=5)
+
+    def test_non_numeric_quantity(self):
+        form = forms.OutflowForm(data={'product': self.product.pk, 'quantity': 'dez'})
+
+        self.assertFalse(form.is_valid())
+        self.assertEqual(form.errors['quantity'], ['Informe um número inteiro.'])
+
+    def test_missing_quantity(self):
+        form = forms.OutflowForm(data={'product': self.product.pk})
+
+        self.assertFalse(form.is_valid())
+        self.assertEqual(form.errors['quantity'], ['Este campo é obrigatório.'])
+
+
+class OutflowListFilterTests(TestCase):
+
+    def setUp(self):
+        Outflow.objects.create(product=make_product(title='Notebook Pro'), quantity=1)
+        other = Product.objects.create(
+            title='Teclado Mecânico',
+            category=Category.objects.create(name='Periféricos'),
+            brand=Brand.objects.create(name='Globex'),
+            cost_price=Decimal('80.00'),
+            selling_price=Decimal('120.00'),
+            quantity=5,
+        )
+        Outflow.objects.create(product=other, quantity=1)
+        self.client.force_login(create_user('leitor', 'outflows.view_outflow'))
+
+    def test_filter_by_product_title_icontains(self):
+        response = self.client.get(reverse('outflow_list'), {'product': 'notebook'})
+
+        self.assertEqual(response.status_code, 200)
+        titles = [outflow.product.title for outflow in response.context['outflows']]
+        self.assertEqual(titles, ['Notebook Pro'])
+        self.assertContains(response, 'Notebook Pro')
+        self.assertNotContains(response, 'Teclado Mecânico')
+
+    def test_without_filter_lists_all(self):
+        response = self.client.get(reverse('outflow_list'))
+
+        titles = sorted(outflow.product.title for outflow in response.context['outflows'])
+        self.assertEqual(titles, ['Notebook Pro', 'Teclado Mecânico'])

@@ -1,3 +1,5 @@
+[![CI](https://github.com/deivides/sge_pycodebr/actions/workflows/ci.yml/badge.svg)](https://github.com/deivides/sge_pycodebr/actions/workflows/ci.yml)
+
 # 📦 Inventory Management System (SGE)
 
 Welcome to the **Inventory Management System (SGE)**, a web application built with **Django** and **Bootstrap** to simplify stock management. This README provides essential information on how to set up and run the project locally using **Docker** or a traditional setup.
