@@ -19,13 +19,12 @@ class OutflowForm(forms.ModelForm):
             'description': 'Descrição',
         }
 
-    def clean_quantity(self):
-        quantity = self.cleaned_data.get('quantity')
-        product = self.cleaned_data.get('product')
-
-        if quantity > product.quantity:
-            raise ValidationError(
-                f'A quantidade disponível em estoque para o produto {product.title} é de {product.quantity} unidades '
-            )
-
-        return quantity
+    def clean(self):
+        cleaned_data = super().clean()
+        try:
+            models.validate_stock(cleaned_data.get('product'), cleaned_data.get('quantity'))
+        except ValidationError as error:
+            # Removes 'quantity' from cleaned_data, so Outflow.clean() (run
+            # afterwards by _post_clean) does not report the same error twice.
+            self.add_error(None, error)
+        return cleaned_data
