@@ -3,6 +3,10 @@ services:
     sge_web:
         build: .
         restart: always
+        env_file:
+            - .env
+        environment:
+            - DB_HOST=sge_db
         ports:
             - 8000:8000
         depends_on:

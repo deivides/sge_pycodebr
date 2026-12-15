@@ -1,3 +1,4 @@
+from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
@@ -8,6 +9,7 @@ from app.testing import create_user, obtain_tokens
 class JWTAuthenticationTests(TestCase):
 
     def setUp(self):
+        cache.clear()
         self.user = create_user('gestor', 'brands.view_brand')
         self.list_url = reverse('brand-create-list-api-view')
 

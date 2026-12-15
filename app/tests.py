@@ -2,6 +2,7 @@ from decimal import Decimal
 from io import StringIO
 
 from django.contrib.auth.models import Group, Permission, User
+from django.core.cache import cache
 from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
@@ -286,6 +287,7 @@ class HTMLPermissionTests(ProfileTestCase):
 class APIPermissionTests(ProfileTestCase):
 
     def setUp(self):
+        cache.clear()
         self.api = APIClient()
 
     def test_anonymous_gets_401(self):

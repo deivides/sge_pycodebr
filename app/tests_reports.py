@@ -3,6 +3,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -29,6 +30,7 @@ IDLE_URLS = ('report_idle_products', 'report_idle_products_csv')
 class ReportFixtureMixin:
 
     def setUp(self):
+        cache.clear()
         self.category = Category.objects.create(name='Informática')
         self.brand = Brand.objects.create(name='Acme')
         self.supplier = Supplier.objects.create(name='Distribuidora São João')

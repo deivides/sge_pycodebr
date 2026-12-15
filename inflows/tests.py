@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
@@ -58,6 +59,7 @@ class InflowSignalTests(TestCase):
 class InflowAPITests(TestCase):
 
     def setUp(self):
+        cache.clear()
         self.product = make_product(quantity=10)
         self.supplier = Supplier.objects.create(name='Distribuidora XYZ')
         self.inflow = Inflow.objects.create(supplier=self.supplier, product=self.product, quantity=2)
@@ -71,7 +73,7 @@ class InflowAPITests(TestCase):
         response = self.client.get(self.list_url)
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual([item['id'] for item in response.data], [self.inflow.pk])
+        self.assertEqual([item['id'] for item in response.data['results']], [self.inflow.pk])
 
     def test_create_increases_product_quantity(self):
         response = self.client.post(
@@ -106,6 +108,7 @@ class InflowAPITests(TestCase):
 class InflowAPIAuthTests(TestCase):
 
     def setUp(self):
+        cache.clear()
         self.product = make_product()
         self.supplier = Supplier.objects.create(name='Distribuidora XYZ')
         self.inflow = Inflow.objects.create(supplier=self.supplier, product=self.product, quantity=2)

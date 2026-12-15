@@ -3,3 +3,8 @@
 .gitignore
 venv
 __pycache__
+.env
+.env.prod
+db.sqlite3
+media
+backups

@@ -59,7 +59,7 @@ class ProductAPITests(ProductFixtureMixin, TestCase):
         response = self.client.get(self.list_url)
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual([item['title'] for item in response.data], ['Notebook Pro'])
+        self.assertEqual([item['title'] for item in response.data['results']], ['Notebook Pro'])
 
     def test_create(self):
         response = self.client.post(self.list_url, self.payload(), format='json')

@@ -26,7 +26,7 @@ class CategoryAPITests(TestCase):
         response = self.client.get(self.list_url)
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual([item['name'] for item in response.data], ['Informática'])
+        self.assertEqual([item['name'] for item in response.data['results']], ['Informática'])
 
     def test_create(self):
         response = self.client.post(self.list_url, {'name': 'Eletrodomésticos'}, format='json')

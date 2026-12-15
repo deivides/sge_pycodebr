@@ -13,6 +13,7 @@ https://docs.djangoproject.com/en/5.1/ref/settings/
 import os
 from datetime import timedelta
 from pathlib import Path
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -22,23 +23,41 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / '.env')
 
 
-# Quick-start development settings - unsuitable for production
+def env_bool(name, default=False):
+    """Read a boolean env var (true/1/yes, case-insensitive); unset or empty -> default."""
+    value = os.getenv(name)
+    if value is None or not value.strip():
+        return default
+    return value.strip().lower() in ('true', '1', 'yes')
+
+
+def env_list(name, default=''):
+    """Read a comma-separated env var as a list of trimmed, non-empty items."""
+    return [item.strip() for item in os.getenv(name, default).split(',') if item.strip()]
+
+
+# Security: no insecure fallbacks. SECRET_KEY is mandatory and DEBUG defaults to False.
 # See https://docs.djangoproject.com/en/5.1/howto/deployment/checklist/
+SECRET_KEY = os.getenv('SECRET_KEY', '').strip()
+if not SECRET_KEY:
+    raise ImproperlyConfigured(
+        'A variável de ambiente SECRET_KEY não está definida. '
+        'Configure-a no arquivo .env (veja .env.example) ou no ambiente.'
+    )
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.getenv(
-    'SECRET_KEY',
-    'django-insecure-=^$(etu_i#85o&=zj154ef&enxt%69g6o+b0pt472wj%axx^ce',
-)
+DEBUG = env_bool('DEBUG', default=False)
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.getenv('DEBUG', 'True').lower() in ('true', '1', 'yes')
+ALLOWED_HOSTS = env_list('ALLOWED_HOSTS', 'localhost,127.0.0.1')
 
-ALLOWED_HOSTS = [
-    host.strip()
-    for host in os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
-    if host.strip()
-]
+# HTTPS hardening (enable behind TLS termination in production; see .env.prod.example)
+SECURE_SSL_REDIRECT = env_bool('SECURE_SSL_REDIRECT', default=False)
+SESSION_COOKIE_SECURE = env_bool('SESSION_COOKIE_SECURE', default=SECURE_SSL_REDIRECT)
+CSRF_COOKIE_SECURE = env_bool('CSRF_COOKIE_SECURE', default=SECURE_SSL_REDIRECT)
+SECURE_HSTS_SECONDS = int(os.getenv('SECURE_HSTS_SECONDS') or '0')
+SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool('SECURE_HSTS_INCLUDE_SUBDOMAINS', default=False)
+SECURE_HSTS_PRELOAD = env_bool('SECURE_HSTS_PRELOAD', default=False)
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+CSRF_TRUSTED_ORIGINS = env_list('CSRF_TRUSTED_ORIGINS', '')
 
 
 # Application definition
@@ -105,23 +124,27 @@ WSGI_APPLICATION = 'app.wsgi.application'
 # https://docs.djangoproject.com/en/5.1/ref/settings/#databases
 
 
-# Use SQLite for local development when DB_HOST is not set or is the Docker default
-# Set DB_HOST to a real PostgreSQL host (e.g., localhost) to use PostgreSQL
-_db_host = os.getenv('DB_HOST')
-_use_sqlite = not _db_host or _db_host == 'sge_db'
+# Empty/unset DB_HOST -> SQLite (local dev and CI). Any non-empty DB_HOST
+# (e.g. "sge_db" inside Docker Compose, "localhost") -> PostgreSQL.
+_db_host = (os.getenv('DB_HOST') or '').strip()
 
-DATABASES = {
-    'default': {
+if _db_host:
+    _default_db = {
         'ENGINE': 'django.db.backends.postgresql_psycopg2',
         'NAME': os.getenv('DB_NAME', 'sge'),
         'USER': os.getenv('DB_USER', 'postgres'),
         'PASSWORD': os.getenv('DB_PASSWORD', 'postgres'),
-        'HOST': _db_host or 'sge_db',
-        'PORT': os.getenv('DB_PORT', '5432'),
-    } if not _use_sqlite else {
+        'HOST': _db_host,
+        'PORT': os.getenv('DB_PORT') or '5432',
+    }
+else:
+    _default_db = {
         'ENGINE': 'django.db.backends.sqlite3',
         'NAME': BASE_DIR / 'db.sqlite3',
-    },
+    }
+
+DATABASES = {
+    'default': _default_db,
     'dev': {
         'ENGINE': 'django.db.backends.sqlite3',
         'NAME': BASE_DIR / 'db.sqlite3',
@@ -153,7 +176,8 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'pt-br'
 
-TIME_ZONE = 'UTC'
+# ADR-5 (docs/PRD.md): fixed, not read from env.
+TIME_ZONE = 'America/Bahia'
 
 USE_I18N = True
 
@@ -179,6 +203,17 @@ REST_FRAMEWORK = {
         'rest_framework.permissions.IsAuthenticated',
         'app.permissions.ViewModelPermissions',
     ),
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'PAGE_SIZE': 10,
+    'DEFAULT_THROTTLE_CLASSES': (
+        'rest_framework.throttling.AnonRateThrottle',
+        'rest_framework.throttling.UserRateThrottle',
+    ),
+    'DEFAULT_THROTTLE_RATES': {
+        'anon': os.getenv('THROTTLE_ANON_RATE', '60/min'),
+        'user': os.getenv('THROTTLE_USER_RATE', '300/min'),
+    },
+    'EXCEPTION_HANDLER': 'app.exceptions.drf_exception_handler',
 }
 
 SIMPLE_JWT = {

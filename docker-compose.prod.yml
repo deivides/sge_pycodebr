@@ -1,0 +1,49 @@
+# Production stack (Sprint 5). Interpolation of ${DB_*} below reads .env.prod via --env-file:
+#   cp .env.prod.example .env.prod   # then edit the values
+#   docker compose --env-file .env.prod -f docker-compose.prod.yml -p sge-prod up -d --build
+services:
+
+    sge_web:
+        build: .
+        restart: always
+        env_file:
+            - .env.prod
+        environment:
+            DB_HOST: sge_db
+        ports:
+            - "8000:8000"
+        command: >
+            sh -c "python manage.py migrate --noinput
+            && python manage.py seed_groups
+            && gunicorn app.wsgi:application --bind 0.0.0.0:8000 --workers 2"
+        volumes:
+            - backups_prod:/sge/backups
+        depends_on:
+            sge_db:
+                condition: service_healthy
+        healthcheck:
+            # X-Forwarded-Proto avoids the SECURE_SSL_REDIRECT 301; ALLOWED_HOSTS must include 127.0.0.1.
+            test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:8000/login/', headers={'X-Forwarded-Proto': 'https'}), timeout=5)"]
+            interval: 30s
+            timeout: 10s
+            retries: 3
+            start_period: 30s
+
+    sge_db:
+        image: postgres:15
+        restart: always
+        environment:
+            POSTGRES_USER: ${DB_USER:-postgres}
+            POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+            POSTGRES_DB: ${DB_NAME:-sge}
+        volumes:
+            - postgres_data_prod:/var/lib/postgresql/data
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+            interval: 10s
+            timeout: 5s
+            retries: 5
+
+volumes:
+    postgres_data_prod:
+    backups_prod:

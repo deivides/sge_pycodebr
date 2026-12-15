@@ -2,6 +2,7 @@ from decimal import Decimal
 from unittest import mock
 
 from django.contrib.auth.models import Permission, User
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
@@ -151,6 +152,7 @@ class OutflowCreateViewTests(TestCase):
 class OutflowAPITests(TestCase):
 
     def setUp(self):
+        cache.clear()
         self.product = make_product(quantity=10)
         user = User.objects.create_user('api', password='senha-segura-123')
         user.user_permissions.add(
@@ -207,7 +209,7 @@ class OutflowJWTAPITests(TestCase):
         response = self.client.get(self.list_url)
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual([item['id'] for item in response.data], [self.outflow.pk])
+        self.assertEqual([item['id'] for item in response.data['results']], [self.outflow.pk])
 
     def test_create_decreases_product_quantity(self):
         response = self.client.post(self.list_url, {'product': self.product.pk, 'quantity': 3}, format='json')
@@ -238,6 +240,7 @@ class OutflowJWTAPITests(TestCase):
 class OutflowAPIAuthTests(TestCase):
 
     def setUp(self):
+        cache.clear()
         self.product = make_product(quantity=10)
         self.outflow = Outflow.objects.create(product=self.product, quantity=2)
         self.list_url = reverse('outflow-create-list-api-view')
