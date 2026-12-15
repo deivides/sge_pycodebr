@@ -10,6 +10,19 @@
   {% endif %}
 
   <div class="space-y-8">
+    {% if perms.products.view_product %}
+      <section aria-labelledby="stock-alerts-title">
+        <h2 id="stock-alerts-title" class="mb-3 text-sm font-semibold tracking-wider text-slate-400 uppercase">Alertas de estoque</h2>
+        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {% include 'components/_stat_card.html' with label='Ruptura de estoque' value=stock_alerts.rupture_count icon='x-octagon' accent='rose' %}
+          {% include 'components/_stat_card.html' with label='Estoque crítico' value=stock_alerts.critical_count icon='exclamation-triangle' accent='amber' %}
+          <a href="{% url 'report_idle_products' %}" title="Ver relatório de produtos parados" class="block rounded-2xl motion-safe:transition hover:brightness-125 focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:outline-none">
+            {% include 'components/_stat_card.html' with label='Produtos parados (30 dias)' value=stock_alerts.idle_count icon='hourglass-split' accent='sky' %}
+          </a>
+        </div>
+      </section>
+    {% endif %}
+
     {% if perms.products.view_product and perms.inflows.view_inflow %}
       {% include 'components/_product_metrics.html' %}
     {% endif %}

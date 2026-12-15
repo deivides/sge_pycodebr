@@ -76,6 +76,26 @@
         </ul>
       </div>
     {% endif %}
+
+    {% if perms.outflows.view_outflow or perms.products.view_product %}
+      <div>
+        <p class="px-3 text-xs font-semibold tracking-wider text-slate-500 uppercase">Relatórios</p>
+        <ul class="mt-2 space-y-1">
+          {% if perms.outflows.view_outflow %}
+            {% url 'report_movements' as report_movements_url %}
+            {% include 'components/_nav_link.html' with href=report_movements_url icon='arrow-left-right' label='Movimentações' match='report_movements' %}
+          {% endif %}
+          {% if perms.products.view_product %}
+            {% url 'report_idle_products' as report_idle_url %}
+            {% include 'components/_nav_link.html' with href=report_idle_url icon='hourglass-split' label='Produtos parados' match='report_idle_products' %}
+          {% endif %}
+          {% if perms.outflows.view_outflow %}
+            {% url 'report_abc' as report_abc_url %}
+            {% include 'components/_nav_link.html' with href=report_abc_url icon='bar-chart-line' label='Curva ABC' match='report_abc' %}
+          {% endif %}
+        </ul>
+      </div>
+    {% endif %}
   </nav>
 
   {# User + logout #}

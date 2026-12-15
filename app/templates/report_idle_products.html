@@ -1,0 +1,71 @@
+{% extends 'base.html' %}
+
+{% block title %}Produtos parados{% endblock %}
+
+{% block content %}
+  {% include 'components/_page_header.html' with title='Produtos parados' subtitle='Produtos sem nenhuma saída no período informado, incluindo os que nunca foram vendidos.' action_url=csv_url action_label='Exportar CSV' action_icon='download' %}
+
+  <form method="get" action="{% url 'report_idle_products' %}" role="search" class="mb-4 rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur-xl">
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
+      <div class="sm:w-64">
+        <label for="filter-days" class="mb-1 block text-xs font-medium text-slate-400">Sem saída nos últimos (dias)</label>
+        <input type="number" id="filter-days" name="days" value="{{ days }}" min="1" step="1" class="form-control">
+      </div>
+      <div class="flex flex-col gap-3 sm:ml-auto sm:flex-row">
+        {% if request.GET.days %}
+          <a href="{% url 'report_idle_products' %}" class="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-300 ring-1 ring-white/10 motion-safe:transition hover:bg-white/5 hover:text-white focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:outline-none">
+            <i class="bi bi-x-lg" aria-hidden="true"></i> Limpar filtros
+          </a>
+        {% endif %}
+        <button type="submit" class="inline-flex items-center justify-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-semibold text-white ring-1 ring-white/10 motion-safe:transition hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:outline-none">
+          <i class="bi bi-funnel" aria-hidden="true"></i> Filtrar
+        </button>
+      </div>
+    </div>
+  </form>
+
+  <div class="overflow-hidden rounded-2xl border border-white/10 bg-white/5 backdrop-blur-xl">
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-left text-sm">
+        <thead class="border-b border-white/10 bg-white/[0.03] text-xs tracking-wider text-slate-400 uppercase">
+          <tr>
+            <th scope="col" class="px-4 py-3 font-semibold">Produto</th>
+            <th scope="col" class="px-4 py-3 text-right font-semibold">Estoque atual</th>
+            <th scope="col" class="hidden px-4 py-3 text-right font-semibold sm:table-cell">Estoque mínimo</th>
+            <th scope="col" class="px-4 py-3 font-semibold">Última saída</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-white/5">
+          {% for product in products %}
+            <tr class="motion-safe:transition hover:bg-white/[0.03]">
+              <td class="px-4 py-3">
+                <p class="font-medium text-white">{{ product.title }}</p>
+                <p class="mt-0.5 text-xs text-slate-400">{{ product.category }}</p>
+              </td>
+              <td class="px-4 py-3 text-right">
+                {% if product.quantity <= 0 %}
+                  <span class="inline-flex items-center rounded-full bg-rose-500/10 px-2.5 py-0.5 text-xs font-semibold text-rose-300 tabular-nums ring-1 ring-rose-400/20">{{ product.quantity }}</span>
+                {% elif product.quantity < product.min_stock %}
+                  <span class="inline-flex items-center rounded-full bg-amber-500/10 px-2.5 py-0.5 text-xs font-semibold text-amber-300 tabular-nums ring-1 ring-amber-400/20">{{ product.quantity }}</span>
+                {% else %}
+                  <span class="font-semibold text-white tabular-nums">{{ product.quantity }}</span>
+                {% endif %}
+              </td>
+              <td class="hidden px-4 py-3 text-right text-slate-300 tabular-nums sm:table-cell">{{ product.min_stock }}</td>
+              <td class="px-4 py-3 whitespace-nowrap text-slate-300">{% if product.last_outflow %}{{ product.last_outflow|date:"d/m/Y H:i" }}{% else %}<span class="text-slate-500">— nunca vendido</span>{% endif %}</td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="4" class="px-4 py-16 text-center">
+                <i class="bi bi-check2-circle text-3xl text-slate-500" aria-hidden="true"></i>
+                <p class="mt-3 font-medium text-slate-200">Nenhum produto parado nos últimos {{ days }} dias.</p>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% include 'components/_pagination.html' %}
+{% endblock %}

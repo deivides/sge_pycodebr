@@ -2,7 +2,7 @@ from django.contrib.auth.decorators import login_required, permission_required
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_http_methods
-from . import agent, metrics
+from . import agent, metrics, reports
 
 
 @login_required(login_url='login')
@@ -21,6 +21,7 @@ def home(request):
         'daily_sales_quantity_data': daily_sales_quantity_data,
         'product_count_by_category': graphic_product_category_metrics,
         'product_count_by_brand': graphic_product_brand_metrics,
+        'stock_alerts': reports.get_stock_alerts(),
     }
 
     return render(request, 'home.html', context)

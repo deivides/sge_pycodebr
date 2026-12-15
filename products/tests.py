@@ -221,3 +221,51 @@ class ProductListFilterTests(ProductFixtureMixin, TestCase):
 
         titles = [product.title for product in response.context['products']]
         self.assertEqual(titles, ['Notebook Pro', 'Teclado Mecânico'])
+
+
+class ProductMinStockTests(ProductFixtureMixin, TestCase):
+
+    def test_model_default_min_stock_is_5(self):
+        self.assertEqual(self.product.min_stock, 5)
+
+    def test_form_saves_explicit_min_stock(self):
+        form = ProductForm(data=self.payload(min_stock='12'))
+
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.save().min_stock, 12)
+
+    def test_form_without_min_stock_saves_default(self):
+        form = ProductForm(data=self.payload())
+
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertFalse(form.fields['min_stock'].required)
+        self.assertEqual(form.save().min_stock, 5)
+
+    def test_form_with_empty_min_stock_saves_default(self):
+        form = ProductForm(data=self.payload(min_stock=''))
+
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.save().min_stock, 5)
+
+    def test_form_rejects_negative_min_stock(self):
+        form = ProductForm(data=self.payload(min_stock='-1'))
+
+        self.assertFalse(form.is_valid())
+        self.assertIn('min_stock', form.errors)
+
+    def test_form_field_label_and_widget(self):
+        field = ProductForm().fields['min_stock']
+
+        self.assertEqual(field.label, 'Estoque Mínimo')
+        self.assertEqual(field.widget.attrs['class'], 'form-control')
+        self.assertEqual(field.widget.attrs['min'], 0)
+
+    def test_api_create_without_min_stock_defaults_to_5(self):
+        create_user('gestor', 'products.view_product', 'products.add_product')
+        client = jwt_client('gestor')
+
+        response = client.post(reverse('products-create-list-api-view'), self.payload(), format='json')
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data['min_stock'], 5)
+        self.assertEqual(Product.objects.get(title='Mouse Sem Fio').min_stock, 5)
